@@ -411,41 +411,41 @@ for(n in 1:length(content.ids)) {
     stop("The check for surveyors and/or submitters failed--these columns may need repair.")
      }
 
-  #LOGIC OF ANY NO_VEG_FOUND COL
-  if(any(names(current.import) == "no_veg_found")) {
-    rows.marked = which(!current.import$no_veg_found %in% c(NA, 0)) #WHICH ROWS SHOULD HAVE NO TAX DATA?
-    rows.unmarked = which(current.import$no_veg_found %in% c(NA, 0)) #WHICH ROWS SHOULD HAVE SOME TAX DATA?
-
-    #CYCLE THRU ROWS, LOOK FOR ERRANT LOGIC
-    for(row in rows.marked) {
-      if(!all(current.import[row, taxonomic_cols] == 0 |
-              is.na(current.import[row, taxonomic_cols]))) {
-
-
-          #OVERWRITE AND RE-WRITE TO GDRIVE
-        print(paste0("The no_veg_found value for row ", row, "was not 0/NA but there were positive rake scores there--replacing with 0."))
-        if(row == rows.marked[1]) {
-          heads_up = readline("Press any key to continue")
-        }
-          current.import[row, "no_veg_found"] = 0 
-          rewritetoG()
-        }
-
-    }
-    
-    for(row in rows.unmarked) {
-      if(all(current.import[row, taxonomic_cols] %in% c(NA, 0))) {
-
-        print(paste0("The no_veg_found value for row ", row, "was 0/NA but there were no positive rake scores there--replacing with 1."))
-        if(row == rows.unmarked[1]) {
-          heads_up = readline("Press any key to continue")
-        }
-          current.import[row, "no_veg_found"] = 1 
-          rewritetoG()
-
-      }
-    }
-  }
+  # #LOGIC OF ANY NO_VEG_FOUND COL
+  # if(any(names(current.import) == "no_veg_found")) {
+  #   rows.marked = which(!current.import$no_veg_found %in% c(NA, 0)) #WHICH ROWS SHOULD HAVE NO TAX DATA?
+  #   rows.unmarked = which(current.import$no_veg_found %in% c(NA, 0)) #WHICH ROWS SHOULD HAVE SOME TAX DATA?
+  # 
+  #   #CYCLE THRU ROWS, LOOK FOR ERRANT LOGIC
+  #   for(row in rows.marked) {
+  #     if(!all(current.import[row, taxonomic_cols] == 0 |
+  #             is.na(current.import[row, taxonomic_cols]))) {
+  # 
+  # 
+  #         #OVERWRITE AND RE-WRITE TO GDRIVE
+  #       print(paste0("The no_veg_found value for row ", row, "was not 0/NA but there were positive rake scores there--replacing with 0."))
+  #       if(row == rows.marked[1]) {
+  #         heads_up = readline("Press any key to continue")
+  #       }
+  #         current.import[row, "no_veg_found"] = 0 
+  #         rewritetoG()
+  #       }
+  # 
+  #   }
+  #   
+  #   for(row in rows.unmarked) {
+  #     if(all(current.import[row, taxonomic_cols] %in% c(NA, 0))) {
+  # 
+  #       print(paste0("The no_veg_found value for row ", row, "was 0/NA but there were no positive rake scores there--replacing with 1."))
+  #       if(row == rows.unmarked[1]) {
+  #         heads_up = readline("Press any key to continue")
+  #       }
+  #         current.import[row, "no_veg_found"] = 1 
+  #         rewritetoG()
+  # 
+  #     }
+  #   }
+  # }
   
   #LOGIC OF ANY WHOLE_RAKE_DENSITY COL--SIMILAR TO ABOVE--DEPRECATED
 #   if(any(names(current.import) == "whole_rake_density")) {
