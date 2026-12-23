@@ -47,7 +47,7 @@ convert_column_types <- function(df) {
 }
 
 #READ IN MOST RECENT CLEAN DB--THE PATH TO THIS SHOULD NEVER CHANGE NOW.
-data2summ = read_parquet("upstream/db_unified.parquet")
+data2summ = read_parquet("upstream/db_unified.parquet", mmap = FALSE)
 
 if(any(data2summ$SURVEYORS == "NA")) { stop("Alex, you left NAs in the DB file for surveyors!") }
 
@@ -71,14 +71,14 @@ nontaxonomic = newfieldnames %>%
 #FIRST STEP--REMOVE ALL COL NAMES NOT TAXONOMIC
 data2summ = data2summ %>% 
   select_if(!names(data2summ) %in% nontaxonomic) %>% 
-  select(-multipartsurvey, -SUBMITTER_EMAIL, -RAKE_MAX, -SUBMIT_TIME, -sta_nbr.1, -plant_height.1, -unk_sp, -unk_sp.1) #^^^IF ANY MORE COLUMN NAMES ENTER THE DB THAT ARE NOT IN THE COL_NAME_LOOKUP FILE LIKE THESE, THEY WOULD NEED TO BE ADDED HERE. SOMETHING TO CONSIDER DURING APPROVALS.
+  select(-any_of("multipartsurvey"), -SUBMITTER_EMAIL, -RAKE_MAX, -SUBMIT_TIME, -sta_nbr.1, -plant_height.1, -unk_sp, -unk_sp.1) #^^^IF ANY MORE COLUMN NAMES ENTER THE DB THAT ARE NOT IN THE COL_NAME_LOOKUP FILE LIKE THESE, THEY WOULD NEED TO BE ADDED HERE. SOMETHING TO CONSIDER DURING APPROVALS.
 
 data2summ[,5:ncol(data2summ)] = data.frame(
   suppressWarnings(lapply(data2summ[,5:ncol(data2summ)], as.numeric))
 )#CAN NOW SAFELY CONVERT ALL REMAINING COLS TO NUMERIC
 
 #FIND ALL ROWS FOR SURVEYS SUBMITTED BY DNR. 
-data2summDNR = data2summ[grepl("DNR", data2summ$SUBMITTER_NAME),]
+data2summDNR = data2summ[grepl("DNR|Minnesota Department of Natural Resources", data2summ$SUBMITTER_NAME),]
 data2summDNR$SURVEYORS[is.na(data2summDNR$SURVEYORS)] = "NA"
 
 #COUNT UP HOW MANY SURVEYORS WE ARE ANONYMIZING.
@@ -94,7 +94,7 @@ newSurv = sapply(test2, function(x) {
   paste(c(rep("MN DNR Surveyor", times = x)), collapse = ",")
 })
 
-data2summ$SURVEYORS[which(grepl("DNR", data2summ$SUBMITTER_NAME))] = newSurv
+data2summ$SURVEYORS[which(grepl("DNR|Minnesota Department of Natural Resources", data2summ$SUBMITTER_NAME))] = newSurv
 
 #GROUP BY LAKE AND SURVEY, COLLAPSE METADATA, COLLAPSE RAKE SCORES FOR EACH TAXON (LAST STEP)
 lakes.summ.new1 = data2summ %>% 
@@ -302,7 +302,7 @@ file.copy("upstream/db_unified.parquet", "inputs/MadeUpstream/db_unified.parquet
 
 ###MAKE A VERSION OF THE DB FILE THAT IS FIT FOR SERVING DIRECTLY IN ITS ENTIRETY FROM THE RECORDS TAB.
 
-df = data2summ
+df = read_parquet("upstream/db_unified.parquet", mmap = FALSE)
 
 df[df == ""] = NA #REPLACE ALL BLANKS WITH NAS
 
@@ -318,6 +318,13 @@ df <- lapply(df, function(x) {
 #FUNCTION FOR DETERMINING IF ALL THE CONTENTS OF A COLUMN ARE SOME MIXTURE OF NAS, BLANKS, FALSES, 0S, ETC.
 is_mixed_excludable <- function(column) {
   all(column %in% c(0, FALSE, "FALSE", "0", NA), na.rm=T)
+}
+
+replace_names <- function(strings, toreplace, replacements) {
+  
+  replacement.vec <- setNames(replacements, toreplace) #Make a named vector with the replacements as the names.
+  
+  stringr::str_replace_all(strings, replacement.vec) #Use this function to do the string replacements.
 }
 
 df <- as.data.frame(df) # CONVERT LIST BACK TO DF
@@ -343,14 +350,92 @@ df = df %>%
   dplyr::select_if(~!is_mixed_excludable(.)) #REMOVE ANY COLUMNS THAT ARE ENTIRELY NA OR 0 or FALSE FOR NEATER REPORTING BUT MAINTAIN ANY TEXT VALUES FOR NOW.
 
 #IF ANY MN DNR DATA ARE HERE, REDACT THE SURVEYORS' NAMES.
-df$SURVEYORS[grepl("DNR", df$SUBMITTER_NAME)] = "[Redacted--contact the supervisor of the MN DNR program listed in the 'SUBMITTER_NAME' field for more information]"
+df$SURVEYORS[grepl("DNR|Minnesota Department of Natural Resources", df$SUBMITTER_NAME)] = "[Redacted--contact the supervisor of the MN DNR program listed in the 'SUBMITTER_NAME' field for more information]"
 
+#ELIMINATE TRIBAL DATA FROM CENSORED VERSION
 tribal_DOWs = readRDS("inputs/Static/tribal_DOWs.rds")
-ourlakes = lakes.summary.definitive$DOW #COMPARE OUR LAKES TO THE TRIBES'
-tribal_conflicts = ourlakes[which(ourlakes %in% tribal_DOWs)] #FIND THOSE WE HAVE RECORDS OF. THESE WILL NEED TO BE OBSCURED.
+df2 = df %>%
+  filter(!DOW %in% tribal_DOWs)
+#CONFIRM THAT NO TRIBAL RECORDS REMAIN BEFORE WRITING.
+stopifnot(!any(df2$DOW %in% tribal_DOWs))
 
-#REMOVE TRIBAL LAKES
-df2 = df %>% 
-  dplyr::filter(!DOW %in% tribal_conflicts)
+#ELIMINATE SUBMITTER EMAIL ADDRESSES
+df2 = select(df2, -SUBMITTER_EMAIL)
 
 write_parquet(as.data.frame(df2), sink = "inputs/MadeUpstream/db_unified_censored.parquet")
+
+
+
+# BtS Output --------------------------------------------------------------
+
+
+
+#INVASIVES THAT ACTUALLY EXIST IN OUR CURRENT DB
+BtSInvasivesList = read.csv("H:\\Shared drives\\MAISRC\\Quantification, Data, and Computation\\Projects\\Beating the Spread\\inputs\\Static\\invasives_list_revised_2026_v2.csv")
+
+BtsNames = tidyName(BtSInvasivesList$scientific)
+PICNames = tidyName(db_allSearchableTaxa[!grepl("(any)", db_allSearchableTaxa)])
+
+invasives2match = BtsNames[which(BtsNames %in% PICNames)]
+
+base.dat = "inputs/MadeUpstream/db_unified_censored.parquet" %>% 
+  arrow::open_dataset() %>% 
+  select(all_of(invasives2match), DOW, SURVEY_START) %>% #GO GET ALL RELEVANT DATA ON INVASIVE PLANTS.
+  dplyr::collect() 
+
+base.dat$SURVEY_START[base.dat$SURVEY_START == "2013-XX-XX"] = 2013 #MANUAL CORRECTION FOR ONE SURVEY WE ARE UNSURE OF THE DATE FOR.
+
+base.dat = base.dat %>% 
+  mutate(year = year(suppressWarnings(as_date(SURVEY_START))),.keep = "unused") %>% #PULL YEARS FROM START DATES.
+  filter(!is.na(year)) %>% #DOESN'T LOSE ANYTHING USEFUL AT TIME OF WRITING, THANKS TO MANUAL CORRECTION ABOVE.
+  pivot_longer(cols = c(-DOW, -year), #PIVOT TO LONG FORM.
+               names_to = "species", 
+               values_to = "obsVal", 
+               values_transform = as.character) %>% 
+  mutate(implied_status = case_when(
+    is.na(obsVal) | obsVal == "0" ~ "negative", #THESE ARE NON-OBSERVATIONS AT SPECIFIC POINTS.
+    TRUE ~ "positive"
+  ), .keep = "unused") %>% 
+  summarize(.by = c(DOW, species, year),
+            yearly_status = ifelse(any(implied_status == "positive"), "positive", "negative")) %>% #IF AN ENTIRE YEAR'S OBSERVATIONS AT A WB ARE NEGATIVE, THEN IT WAS A POSSIBLE EXTIRPATION EVENT. 
+  distinct(DOW, species, year, yearly_status) #THERE SHOULD BE BUT ONE POSSIBLE STATUS BY YEAR NOW, SO WE CAN REMOVE ALL DUPLICATES.
+
+#SPLIT OPERATE COMBINE--TWO DIFFERENT ACTIONS IF THERE WERE ANY NEGATIVE YEARS. 
+any.negs = base.dat %>% 
+  filter(.by = c(DOW, species),
+         any(yearly_status == "negative"))
+no.negs = base.dat %>% 
+  filter_out(.by = c(DOW, species),
+         any(yearly_status == "negative"))
+
+#IN NO NEGS, KEEP ONE OF EACH POSITIVE YEAR (FOR POSSIBLY RESETTING THE INFESTATION AFTER A NEGATIVE)
+no.negs.done = no.negs %>% 
+  distinct(DOW, species, year, .keep_all = TRUE) %>% 
+  mutate(last_neg_year = NA)
+
+#IN ANY NEGS, MUST KEEP THE LAST NEG PLUS ONE OF EACH POSITIVE.
+any.negs.done = any.negs %>% 
+  mutate(last_neg_year = max(year[yearly_status == "negative"]), #LAST NEG YEAR IS THE KEY.
+         .by = c(DOW, species)) %>% 
+  filter_out(yearly_status == "negative" & year != last_neg_year) %>%  #NO NEED TO KEEP ANY OTHER NEGATIVE YEARS.
+  distinct(DOW, species, year, yearly_status, last_neg_year) #SHOULD KEEP ALL POSITIVES + THE ONE REMAINING NEGATIVE.
+
+#PUT BACK TOGETHER.  
+all.done = bind_rows(no.negs.done, any.negs.done)
+
+all.done$species = tolower(replace_names(all.done$species, 
+                                          BtsNames,
+                                          BtSInvasivesList$common))
+
+all.done$source = "P.I. Charter Database"
+
+lakesDBsimple = readRDS("H:\\Shared drives\\MAISRC\\Quantification, Data, and Computation\\Projects\\Beating the Spread\\inputs/Static/allMNlakecentroids.rds")
+
+piCharterSupp_sf = left_join(all.done, 
+                             lakesDBsimple, 
+                             relationship = "many-to-one", 
+                             by = "DOW")
+
+piCharterSupp_sf$connected = FALSE
+ 
+saveRDS(piCharterSupp_sf, "H:/Shared drives/MAISRC/Quantification, Data, and Computation/Projects/Beating the Spread/inputs/Dynamic/PI_Charter-current.rds")

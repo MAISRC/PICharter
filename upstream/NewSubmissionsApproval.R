@@ -323,6 +323,27 @@ for(n in 1:length(content.ids)) {
   }
   
   
+## CHECK TO SEE IF ANY SURVEY HAS OCCURRED AT THE SAME LAKE WITHIN 19 DAYS
+  proximate_survey_pred = abs(as_date(grow.dat$SURVEY_START) - 
+                                as_date(current.import$SURVEY_START[1])) <= 19 &
+    grow.dat$DOW == current.import$DOW[1] &
+    grow.dat$subbasin == current.import$subbasin[1]
+  
+  proximate_survey_check = any(proximate_survey_pred)
+
+  if(proximate_survey_check) {
+    print(unique(growdat$SURVEY_START[proximate_survey_pred]))
+    proximate_survey_response = readline("The above survey date(s) at the same\n
+                                         lake + subbasin occurred within 19 days\n
+                                         of the current survey. Could these belong\n
+                                         to just one survey? Press Y for yes.")
+    if(proximate_survey_response == "Y") {
+      stop("This survey should be combined with the other proximate survey(s)")
+    }
+  }
+  
+  
+  
   #VISUAL CHECK STEP
   {print(unique(current.import$DOW))
   print(unique(current.import$SURVEY_START))

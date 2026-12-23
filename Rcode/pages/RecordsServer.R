@@ -162,7 +162,7 @@ records_tabs_preprocessing = function(df) {
      filter(total01 > 0) %>% #EXCLUDE ALL SAMPLE POINTS NOT YIELDING ANY PLANTS (INHOSPITABLE)
      select_if(.predicate = !names(.) %in% c("total", "total01", "depth_ft")) %>% #REMOVE THOSE COLS, NOW THAT WE'VE FILTERED TO N*, IF THEY EXIST TO BE DE-SELECTED (WHICH DEPTH MAY NOT!)
      group_by(SURVEY_START) %>% #GROUP BY SURVEY AGAIN
-     summarize(`Points sampled (N)` = first(`Points sampled (N)`), #KEEP THESE TWO COLS AS IS
+     summarize(`Points sampled (N)` = first(`Points sampled (N)`), #KEEP THESE COLS AS IS
                `Points occupied (N*)` = first(`Points occupied (N*)`),
                `Max occupied depth (ft)` = first(`Max occupied depth (ft)`), 
                across(-c(`Points sampled (N)`, 
@@ -365,6 +365,30 @@ records_tabs_preprocessing = function(df) {
                                    "LFOO: ", LFOO, "%<br>",
                                    "Survey date: ", SURVEY_START))
      
+     # permits = read.csv("inputs/Dynamic/iapm_chem_permits.csv") %>% 
+     #   dplyr::filter(DOW_parent == df$DOW[1]) %>% 
+     #   dplyr::select(effective_date, expiration_date) %>% 
+     #   dplyr::transmute(start = lubridate::as_date(effective_date),
+     #                 end = lubridate::as_date(expiration_date),
+     #                 y = 110)
+     # 
+     # rectangles = lapply(seq_len(nrow(permits)), function(i) {
+     #   
+     #   list(
+     #    type = "rect",
+     #    xref = "x",
+     #    yref = "y",
+     #    x0 = as.character(permits$start[i]),
+     #    x1 = as.character(permits$end[i]),
+     #    y0 = 103,
+     #    y1 = 107,
+     #    fillcolor = "green",
+     #    line = list(width = 0),
+     #    opacity = 0.7
+     #   )
+     #   
+     # })
+     
      #BUILD THE PLOTLY LINE GRAPH
      LFOO_plot = plot_ly(data = data_plotly2,
                          x = ~as.Date(SURVEY_START),
@@ -372,10 +396,12 @@ records_tabs_preprocessing = function(df) {
                          color = ~taxon_abbr,
                          colors = viridis_cols,
                          type = 'scatter', #SHORTCUTS TO A LINE GRAPH
-                         mode = 'line',
+                         mode = 'lines',
                          hoverinfo = "text",
                          text = ~tooltiptext) %>% 
-       layout(paper_bgcolor = 'white', 
+       layout(
+              # shapes = rectangles, 
+              paper_bgcolor = 'white', 
               plot_bgcolor = 'white',
               yaxis = list(title = "<b>LFOO (%)</b>",
                            gridcolor = 'lightgrey', 
@@ -383,6 +409,8 @@ records_tabs_preprocessing = function(df) {
                            linewidth = 2, 
                            tickfont = list(family = "Open Sans", color='black', size = 14),
                            titlefont = list(family = "Open Sans", color="black", size = 18),
+                           # range = c(0,110),
+                           # tickvals = seq(0, 100, 20),
                            fixedrange = TRUE), 
               xaxis = list(title = "", 
                            linecolor = "black", 
@@ -463,7 +491,7 @@ records_tabs_preprocessing = function(df) {
                     <h3>What is littoral frequency of occurence (LFOO)?</h3></div>
                    <ul>
                   <li>Littoral frequency of occurence (LFOO) is the percent of sampling locations ('points') actually occupied by a specific taxon or any taxon, depending upon the desired scale.
-                  <li>To calculate it, we first find the number of sampled points sampled in a survey (N). Then, we find the number of points were any taxa were observed (N*). For the latter, organisms from the following genera are excluded: <i>Drepanocladus</i>, <i>Fontinalis</i>, <i>Wolffia</i>, <i>Lemna</i>, <i>Spirodela</i>, <i>Azolla</i>, <i>Ricciocarpos</i>, <i>Riccia</i>, <i>Pistia</i>, <i>Sphagnum</i>, and <i>Eichhornia</i>. Freshwater sponges, cyanobacteria, <i>Nostoc</i> species, <i>Spirogyra</i> species, taxa marked as 'unknown', and algae were also excluded.</li>
+                  <li>To calculate it, we first find the number of sampled points sampled in a survey (N). Then, we find the number of points where any taxa were observed (N*). For the latter, organisms from the following genera are excluded: <i>Drepanocladus</i>, <i>Fontinalis</i>, <i>Wolffia</i>, <i>Lemna</i>, <i>Spirodela</i>, <i>Azolla</i>, <i>Ricciocarpos</i>, <i>Riccia</i>, <i>Pistia</i>, <i>Sphagnum</i>, and <i>Eichhornia</i>. Freshwater sponges, cyanobacteria, <i>Nostoc</i> species, <i>Spirogyra</i> species, taxa marked as 'unknown', and algae were also excluded.</li>
                    <li>Plant LFOO is N*/N x 100 and represents the estimated percentage of a lake's hospitable, littoral area occupied by plants.</li>
                    <li>Taxon LFOO is calculated using the number of points occupied by a taxon (X) via X/N* x 100 and represents the estimated percentage of a lake's hospitable, littoral area occupied by that taxon, though likely an underestimate.</li>
                    <li>For all calculations, only plants caught on a surveyors' rake matters; any taxa observed only visually (when indicated) are excluded.</li>")                   
