@@ -220,6 +220,11 @@ tags$script(HTML("
                        ),
                         class = "flexthis flexrow width100 justifycenter flexwrap"), #BY ADDING AN H1 HERE, SCREEN READERS WILL BE ABLE TO RECOGNIZE THIS AS A TOP-LEVEL HEADER.
                      fluidRow(
+                       class = "flexthis flexwrap justifycenter",
+                       style = "align-items: center;",
+                       tags$p(paste0("Data from ", nObs, " point-level observations across ", nSurveys, " surveys conducted at ", nLakes, " different lakes (and counting)!"), style = "font-weight: bold; max-width: 90%; min-height: 30px; height: min-content; margin-bottom: 0px;")
+                     ),
+                     fluidRow(
                        tags$nav( #SEMANTICALLY APPROPRIATE DIV
                          class = "flexthis flexwrap justifycenter",
                          style = "margin: 10px auto !important; align-items: center;",
@@ -262,7 +267,7 @@ tags$script(HTML("
                  #Insert a footer with links, contact info, funding credits, and current version number.
                  footer = tags$footer(
                  shiny::HTML("<br>Created by the Minnesota Aquatic Invasive Species Research Center, University of Minnesota by <address><a href='mailto:bajcz003@umn.edu'>Dr. Alex Bajcz (bajcz003@umn.edu)</a></address>, under the current direction of <address><a href='mailto:walsh229@umn.edu'>Dr. Jake Walsh (walsh229@umn.edu)</a></address>.<br>
-App last updated December 23 2026. Version 2.6.7. View the <a href = 'https://z.umn.edu/PI-AS' target = '_blank'>accessibility statement</a> (opens in new tab). Check out our <a href = 'https://doi.org/10.1002/ece3.73779' target = '_blank'>publication on <i>P.I. Charter</i> in <i>Ecology and Evolution</i></a> (opens in new tab)!<br>
+App last updated December 24 2026 (Ho Ho Ho!). Version 2.6.8. View the <a href = 'https://z.umn.edu/PI-AS' target = '_blank'>accessibility statement</a> (opens in new tab). Check out our <a href = 'https://doi.org/10.1002/ece3.73779' target = '_blank'>publication on <i>P.I. Charter</i> in <i>Ecology and Evolution</i></a> (opens in new tab)!<br>
 Funding for this work was provided by the Minnesota Environment and Natural Resources Trust Fund as recommended by the Minnesota Aquatic Invasive Species Research Center and the Legislative-Citizen Commission on Minnesota Resources, and the State of Minnesota.<br><br>"), 
                               id = "footerText",
                           style = "min-width: 320px;"),

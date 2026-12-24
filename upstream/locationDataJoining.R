@@ -12,7 +12,7 @@ library(stringi)
 library(tools)
 library(arrow)
 library(shiny)
-library(gpx)
+# library(gpx)
 
 
 # Establishing connections to the Google Drive structures -----------------

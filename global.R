@@ -28,7 +28,10 @@ sheets_scope <- "https://www.googleapis.com/auth/spreadsheets"
 drive_scope <- "https://www.googleapis.com/auth/drive"
 
 #SET FILE PATH TO THE GOOGLE SERVICE ACCOUNT TOKEN
-sa_key_path <- "PI_Survey/.secrets/picharter-57080685c8d0.json"
+sa_key_path = Sys.getenv(
+  "PI_CHARTER_SERVICE_ACCOUNT",
+  unset = "PI_Survey/.secrets/picharter-57080685c8d0.json"
+)
 
 #SET NO LARGE FILES AND ALSO DON'T TRY TO AUTHENTICATE USING STANDARD TOKENS.
 options(
@@ -830,3 +833,22 @@ dlg_fixed =
     node      # must return the modified node
   })$
   allTags()
+
+
+#SOME SUMMARY STATS TO DISPLAY ON THE LANDING PAGE
+nLakes = db_path %>% arrow::open_dataset() %>% 
+  distinct(DOW) %>% 
+  collect() %>% 
+  nrow() %>% 
+  format(big.mark = ",")
+
+nSurveys = db_path %>% arrow::open_dataset() %>% 
+  distinct(DOW, SURVEY_START) %>% 
+  collect() %>% 
+  nrow( ) %>% 
+  format(big.mark = ",")
+
+nObs = db_path %>%
+  arrow::open_dataset() %>% 
+  nrow() %>% 
+  format(big.mark = ",")

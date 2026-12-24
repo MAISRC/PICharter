@@ -21,7 +21,7 @@ if(any(duplicated(content.names))) {
   stop("Why are there duplicate files in the clean data folder?")
 }
 
-grow.dat = NA #START THIS AS NA BUT EXISTANT FOR FUTURE CHECKS. 
+if(!isTruthy(grow.dat)) { grow.dat = current_db } #START THIS OFF AS THE CURRENT DB FILE UNTIL IT EXISTS, THEN LET IT GROW ORGANICALLY FROM THERE. 
 
 #LOOP OVER CLEAN FILES
 for(n in 1:length(content.ids)) {
@@ -82,38 +82,24 @@ for(n in 1:length(content.ids)) {
   ##CHECKSUMS AND STOPS FOR CURRENT SUBMISSION. --------------------------
    
 
-  ##CHECKING FOR SURVEY DUPLICATION
+  ##CHECKING FOR SURVEY DUPLICATION OR SUB-SURVEY STATUS
+   
   currentdow = current.import$DOW[1] #GET DOW
   currentsurveydate = current.import$SURVEY_START[1] #GET SURVEY DATE
   currentsubbasin = current.import$subbasin[1] #GET SUBBASIN
   
   #NEW--MUST BRANCHING LOGIC FOR THE CHECK HERE IF THIS IS A SUBBASIN
   if(is.null(currentsubbasin)) {
-    next_check = length(which(current_db$DOW == currentdow &  #LOOK FOR THESE SAME VALS IN THE DB
-                   current_db$SURVEY_START == currentsurveydate)) > 0
+    next_check = length(which(grow.dat$DOW == currentdow &  #LOOK FOR THESE SAME VALS IN THE DB
+                                abs(as_date(grow.dat$SURVEY_START) == as_date(currentsurveydate)) <= 19))
   } else {
-    next_check = length(which(current_db$DOW == currentdow &  #LOOK FOR THESE SAME VALS IN THE DB
-                                current_db$SURVEY_START == currentsurveydate &
-                              current_db$subbasin == currentsubbasin)) > 0
+    next_check = length(which(grow.dat$DOW == currentdow &  #LOOK FOR THESE SAME VALS IN THE DB
+                                abs(as_date(grow.dat$SURVEY_START) == as_date(currentsurveydate)) <= 19 &
+                                grow.dat$subbasin == currentsubbasin)) > 0
   }
 
   if(next_check){
-    stop("There's evidence that this is a duplicate survey record. Please verify before continuing submission.")
-  } else {
-    if(is.null(currentsubbasin)) {
-    if(isTruthy(grow.dat) &&
-       length(which(grow.dat$DOW == currentdow &
-                    grow.dat$SURVEY_START == currentsurveydate)) > 0) {
-      stop("There's evidence that this is a duplicate survey record (within the current submission). Please verify before continuing submission.")
-    }
-    } else {
-      if(isTruthy(grow.dat) &&
-         length(which(grow.dat$DOW == currentdow &
-                      grow.dat$SURVEY_START == currentsurveydate &
-                      grow.dat$subbasin == currentsubbasin)) > 0) {
-        stop("There's evidence that this is a duplicate survey record (within the current submission). Please verify before continuing submission.")
-      }
-    }
+    stop("There's evidence that this is a duplicate survey record or a sub-survey of an existing survey. Please verify before continuing submission.")
   }
   
   ##CHECK TO ENSURE THIS IS A RECOGNIZED DOW
@@ -401,12 +387,12 @@ for(n in 1:length(content.ids)) {
   
   print(unique(current.import$SUBMITTER_NAME))
   print(unique(current.import$SURVEYORS))
-  if(!current.import$SUBMITTER_NAME[1] %in% unique(current_db$SUBMITTER_NAME)) {
+  if(!current.import$SUBMITTER_NAME[1] %in% unique(grow.dat$SUBMITTER_NAME)) {
     print("The submitter listed for this survey has not previously appeared in our database, FYI!")
   }
   
   #HERE WE WANT TO CHECK AND FLAG IF THIS SET OF SURVEYORS CONTAINS ANY NEW NAMES
-  old_names = unique(trimws(unlist(strsplit(unique(current_db$SURVEYORS), ","))))
+  old_names = unique(trimws(unlist(strsplit(unique(grow.dat$SURVEYORS), ","))))
   new_names = trimws(unlist(strsplit(current.import$SURVEYORS[1], ",")))
   
   new_only = setdiff(new_names, old_names)
@@ -609,12 +595,13 @@ for(n in 1:length(content.ids)) {
   
   
   #CHECK FOR MALFORMED LOCATION DATA (LIKELY UTM THAT NEED TO BE CONVERTED.)
-  if(all(c("latitude", "longitude") %in% names(current.import)) &&
+  if((all(c("latitude", "longitude") %in% names(current.import)) &&
      any(current.import$latitude < 43,
          current.import$latitude > 49,
          current.import$longitude > -89,
          current.import$longitude < -97,
-         na.rm = T)) {
+         na.rm = T)) ||
+     all(c('x', 'y') %in% names(current.import))) {
     
     weird_locdata = readline("It looks like this file may contain invalid lat/long data.
                            What should we do? Press D to delete them. Press C to 
@@ -631,7 +618,7 @@ for(n in 1:length(content.ids)) {
     if(weird_locdata == "C") {
       
       give_me_col_names = readline("Ok. What column names are we looking for? 
-                                   Use format \"nameLat, nameLong\" exactly!")
+                                   Use format \"nameLong, nameLat\" exactly!")
       
       both_col_names = str_split_1(give_me_col_names, pattern = ", ")
       print("Converting both those columns from UTM to lat/long...")
@@ -644,6 +631,9 @@ for(n in 1:length(content.ids)) {
   
   
   #TRY SMART COLUMN CONVERSION TO SEE IF WE CAN GET NUMERALS FOR THE TAXONOMIC COLS AT LEAST
+  if(any(duplicated(names(current.import)))) { #A PRECAUTION FOR WHEN A SURVEY CONTAINS DUPLICATE COLUMNS.
+  names(current.import) = make.unique(names(current.import))
+  }
   summary_check_df = current.import %>% dplyr::select(-c(SUBMITTER_NAME, SUBMITTER_EMAIL, DOW, SURVEY_START, RAKE_MAX, SUBMIT_TIME, SURVEYORS))
   summary_check_df = data.frame(convert_column_types_approv(summary_check_df))
   
@@ -712,12 +702,12 @@ for(n in 1:length(content.ids)) {
 
   #IF THE FILE PASSES, WRITE IT INTO THE DATABASE
   if(any(list.files("upstream/") %in% "db_unified.parquet")) {
-    db.new = read_parquet("upstream/db_unified.parquet")
+    db.new = read_parquet("upstream/db_unified.parquet", mmap = FALSE) #THIS GETS AROUND THE NUISANCE-Y NATURE OF GOOGLE DRIVE. 
     grow.dat = rbindlist(list(current.import, db.new), fill = T)
     
     if(nrow(grow.dat) == nrow(db.new)) { stop("Why does it seem like the database file didn't just grow in length?") }
     
-    write_parquet(as.data.frame(grow.dat), sink = "upstream/db_unified.parquet")
+    write_parquet(as.data.frame(grow.dat), sink = "upstream/db_unified.parquet", )
 
     print(metadata_row$CLEAN_FILE)
     pausetomove = readline("The file noted above is ready to be moved into the approved and compiled subfolder indicated by the letter initial printed above.\nDo that, then press any key to continue.")
